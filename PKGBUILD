@@ -16,7 +16,7 @@ fi
 
 pkgname=sysmon
 # Keep pkgver in step with project(... VERSION ...) in CMakeLists.txt.
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc='System monitor with performance graphs, process lists and systemd services'
 arch=('x86_64' 'aarch64')
