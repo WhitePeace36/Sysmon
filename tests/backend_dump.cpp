@@ -36,7 +36,7 @@ static void print(const Snapshot& s)
 
     for (const DiskStats& d : s.disks)
         std::printf("DISK  %-10s %-28s %.1f GiB %s | R %.0f KiB/s W %.0f KiB/s busy %.1f%%\n", d.name.c_str(),
-                    d.model.c_str(), d.sizeBytes / 1073741824.0, d.rotational ? "HDD" : "SSD", d.readBps / 1024,
+                    d.model.c_str(), d.sizeBytes / 1073741824.0, d.name.rfind("sr", 0) == 0 ? "optical" : d.rotational ? "HDD" : "SSD", d.readBps / 1024,
                     d.writeBps / 1024, d.busyPct);
     for (const MountStats& mt : s.mounts)
         std::printf("MOUNT %-20s on %-16s %-6s disk=%-8s %.1f / %.1f GiB\n", mt.device.c_str(),

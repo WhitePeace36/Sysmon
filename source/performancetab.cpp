@@ -610,6 +610,8 @@ public:
         QString type;
         if (d->name.rfind("nvme", 0) == 0)
             type = tr("NVMe SSD");
+        else if (d->name.rfind("sr", 0) == 0)
+            type = tr("Optical drive");  // reports itself as non-rotational
         else if (d->name.rfind("mmcblk", 0) == 0)
             type = tr("SD / eMMC");
         else
