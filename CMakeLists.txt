@@ -11,6 +11,7 @@ endif()
 
 option(SYSMON_BUILD_GUI  "Build the Qt application" ON)
 option(SYSMON_BUILD_DUMP "Build sysmon-dump, a console tool that prints what the backend reads" OFF)
+option(SYSMON_BUILD_TESTS "Build the backend unit tests (ctest)" OFF)
 
 find_package(Threads REQUIRED)
 
@@ -22,6 +23,8 @@ add_library(sysbackend STATIC
     source/sys/util.cpp
     source/sys/sampler.cpp
     source/sys/procs.cpp
+    source/sys/procname.h
+    source/sys/procname.cpp
     source/sys/gpu.cpp
 )
 target_include_directories(sysbackend PUBLIC source)
@@ -33,6 +36,13 @@ endif()
 if(SYSMON_BUILD_DUMP)
     add_executable(sysmon-dump tests/backend_dump.cpp)
     target_link_libraries(sysmon-dump PRIVATE sysbackend)
+endif()
+
+if(SYSMON_BUILD_TESTS)
+    enable_testing()
+    add_executable(procname-test tests/procname_test.cpp)
+    target_link_libraries(procname-test PRIVATE sysbackend)
+    add_test(NAME procname COMMAND procname-test)
 endif()
 
 # ---- Qt application (Qt 6, or Qt 5.15 if Qt 6 is not installed) -------------

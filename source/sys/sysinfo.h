@@ -123,7 +123,7 @@ struct ThreadStats {
 };
 struct ProcStats {
     int pid = 0, ppid = 0;
-    std::string name;     // executable name
+    std::string name;     // display name: script, jar, .exe, app (see procname.h)
     std::string cmdline;
     std::string user;
     char state = '?';

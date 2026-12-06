@@ -9,6 +9,7 @@
 //   * its DRM clients, whose fdinfo carries per-process GPU time and memory
 //     on AMD and Intel drivers.
 #include "internal.h"
+#include "procname.h"
 #include "util.h"
 
 #include <algorithm>
@@ -329,15 +330,29 @@ void ProcScanner::Impl::refreshIdentity(int pid, PidState& st)
     while (!raw.empty() && raw.back() == '\0')
         raw.pop_back();
 
-    // The kernel truncates comm to 15 characters; recover the full name from
-    // argv[0] when that is clearly the same program.
-    st.name = st.comm;
-    if (st.comm.size() >= 15 && !raw.empty()) {
-        const std::string argv0 = raw.substr(0, raw.find('\0'));
-        const std::string base = baseName(argv0);
-        if (base.compare(0, st.comm.size(), st.comm) == 0 && base.find(' ') == std::string::npos)
-            st.name = base;
+    // A name from the command line: the script, jar, .exe or app rather than
+    // the interpreter, and not cut to 15 characters like comm.
+    std::vector<std::string> argv;
+    if (!raw.empty()) {
+        size_t start = 0;
+        for (size_t nul; (nul = raw.find('\0', start)) != std::string::npos; start = nul + 1)
+            argv.push_back(raw.substr(start, nul - start));
+        argv.push_back(raw.substr(start));
     }
+    NameContext ctx;
+    ctx.cwd = [pid] {
+        char cwdPath[64];
+        std::snprintf(cwdPath, sizeof cwdPath, "/proc/%d/cwd", pid);
+        return linkTarget(cwdPath);  // empty for other users' processes
+    };
+    ctx.exe = [pid] {
+        char exePath[64];
+        std::snprintf(exePath, sizeof exePath, "/proc/%d/exe", pid);
+        return linkTarget(exePath);
+    };
+    ctx.readFile = [](const std::string& file, std::string& out) { return readFile(file, out, 64 * 1024); };
+    st.name = processDisplayName(st.comm, argv, ctx);
+
     std::replace(raw.begin(), raw.end(), '\0', ' ');
     std::replace(raw.begin(), raw.end(), '\n', ' ');
     st.cmdline = raw;
