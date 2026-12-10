@@ -40,19 +40,36 @@ void check(const std::string& comm, const std::vector<std::string>& argv, const 
 
 int main()
 {
-    // Plain programs and kernel threads keep the kernel's name.
+    // Kernel threads and zombies have no command line: the kernel's name.
     check("kworker/0:1", {}, "kworker/0:1");
+    // Plain programs: the binary's name.
     check("firefox", {"/usr/lib/firefox/firefox"}, "firefox");
     check("systemd", {"/sbin/init", "splash"}, "systemd", "", {}, "/usr/lib/systemd/systemd");
-    // The program renamed its main thread: argv[0] wins only if /proc/<pid>/exe confirms it.
+    // The program renamed its main thread: the binary, never the thread's name.
     check("GameThread", {"/home/u/Games/Foo/Binaries/Linux/FooGame-Linux-Shipping", "Foo"},
           "FooGame-Linux-Shipping", "", {}, "/home/u/Games/Foo/Binaries/Linux/FooGame-Linux-Shipping");
-    check("GameThread", {"/home/u/Games/Foo/FooGame"}, "GameThread");  // exe not readable
+    check("GameThread", {"/home/u/Games/Foo/FooGame"}, "FooGame");  // exe not readable: argv[0]
+    check("tokio-runtime-w", {"/usr/bin/my-daemon", "--serve"}, "my-daemon");
+    check("tokio-runtime-w", {"my-daemon"}, "my-daemon", "", {}, "/opt/my/bin/my-daemon");
     check("9", {"sbx-telemetry-collector"}, "sbx-telemetry-collector", "", {}, "/memfd:sbx-telemetry-collector (deleted)");
-    check("foo", {"/opt/foo/foo-bin"}, "foo", "", {}, "/opt/foo/foo-bin");  // base starts with comm: not renamed
-    check("app", {"/usr/bin/app-launcher"}, "app", "", {}, "/usr/bin/app-launcher");
+    check("foo", {"/opt/foo/foo-bin"}, "foo-bin", "", {}, "/opt/foo/foo-bin");
+    check("app", {"/usr/bin/app-launcher"}, "app-launcher", "", {}, "/usr/bin/app-launcher");
+    check("Main", {"./launcher"}, "game.x86_64", "", {}, "/home/u/Games/Bar/game.x86_64 (deleted)");
+    // Symlinks and multi-call binaries keep the name they were run by while comm still shows it.
+    check("sh", {"/bin/sh", "-c", "x"}, "sh", "", {}, "/bin/busybox");  // an interpreter anyway
+    check("ls", {"ls", "-l"}, "ls", "", {}, "/bin/busybox");
+    check("vi", {"vi", "notes.txt"}, "vi", "", {}, "/usr/bin/vim.basic");
+    // Process titles: the binary, else the title's program word.
     check("sshd-session", {"sshd-session: alice [priv]"}, "sshd-session");
+    check("sshd-session", {"sshd: alice [priv]"}, "sshd-session");
+    check("sshd", {"sshd: alice [priv]"}, "sshd", "", {}, "/usr/sbin/sshd");
     check("postgres", {"postgres: checkpointer "}, "postgres");
+    check("nginx", {"nginx: worker process"}, "nginx", "", {}, "/usr/sbin/nginx");
+    check("pool-1", {"nginx: worker process"}, "nginx");
+    check("gunicorn", {"gunicorn: worker [app:server]"}, "gunicorn", "", {}, "/usr/bin/python3.12");
+    // The whole command line rewritten into argv[0].
+    check("worker", {"/usr/bin/foo-agent --config=/etc/foo/agent.conf"}, "foo-agent");
+    check("worker", {"/opt/My App/app-bin -v"}, "app-bin");
     check("bash", {"-bash"}, "bash");
     check("(sd-pam)", {"(sd-pam)"}, "(sd-pam)");
     // Truncated comm, recovered from argv[0] as before.
@@ -68,6 +85,7 @@ int main()
     check("python3", {"python3", "-c", "import time; time.sleep(9)"}, "python3");
     check("python3", {"python3", "-Ic", "print(1)"}, "python3");
     check("python3", {"python3"}, "python3");
+    check("MainThread", {"/usr/bin/python3", "-c", "x"}, "python3");  // renamed thread: still the interpreter
     check("python3", {"python3", "/home/u/proj/src/main.py"}, "main.py (proj)");
     check("python", {"python", "manage.py", "runserver"}, "manage.py (mysite)", "/home/u/code/mysite");
     check("python3", {"python3", "main.py"}, "main.py");  // cwd unknown (another user's process)

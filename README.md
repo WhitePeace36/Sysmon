@@ -88,13 +88,18 @@ PRIO, scheduler and the full command line. A process with several threads
 can be expanded to list them, each with its name, TID, state, CPU, nice,
 PRIO and scheduler. Threads are only read while this tab is open.
 
-The name comes from the command line where that says more than the kernel's
-15-character process name: the script, module, jar or main class run by an
+A process row is named after the binary it runs, never after its main
+thread: programs rename that thread at will (`GameThread`, `tokio-runtime-w`),
+so the name comes from `/proc/<pid>/exe` and the command line, not cut to 15
+characters like the kernel's name. Interpreters are named after what they run:
+the script, module, jar or main class run by an
 interpreter (`main.py (project)`, `http.server`, `server.jar`, `GradleDaemon`,
 `npm`, `backup.sh`), the `.exe` of a Wine or Proton game, the app an Electron
 binary runs, and the role of a Chromium, Electron or Firefox helper
 (`chrome (renderer)`, `firefox (tab)`). Generic file names like `main.py` or
-`index.js` get the folder they belong to.
+`index.js` get the folder they belong to. Process titles (`sshd: alice`,
+`nginx: worker process`) show their program. Thread rows show each thread's
+own name.
 
 ### Working with processes
 

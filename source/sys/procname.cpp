@@ -500,6 +500,44 @@ Strings splitSpaces(const std::string& s)
     return out;
 }
 
+// The name of the binary a process runs, never the name of its main thread:
+// programs rename that thread at will ("GameThread", "tokio-runtime-w",
+// "Web Content"), and comm then no longer says what runs.
+//
+// base is argv[0]'s file name. /proc/<pid>/exe is the binary itself, but it
+// is only readable for our own processes, and it names the target of a
+// symlink: busybox for "sh", vim for "vi". So argv[0] stays when the kernel's
+// name shows the process still goes by it (comm is set from the executed
+// file's name at exec, cut to 15 characters); otherwise the binary wins, and
+// argv[0] stands in for it when it cannot be read.
+std::string binaryName(const std::string& base, const std::string& comm, const NameContext& ctx)
+{
+    const bool notRenamed = comm == base || (comm.size() >= 15 && startsWith(base, comm));
+    if (notRenamed)
+        return base;
+    const std::string exe = exeName(ctx);
+    return exe.empty() ? base : exe;
+}
+
+// See the title case in processDisplayName.
+std::string titleName(const std::string& title, const std::string& comm, const NameContext& ctx)
+{
+    const std::string exe = exeName(ctx);
+    if (!exe.empty() && kindOf(exe) == Kind::None)
+        return exe;
+    std::string word = title.substr(0, title.find(' '));
+    while (!word.empty() && (word.back() == ':' || word.back() == ','))
+        word.pop_back();
+    word = unixBase(word);
+    if (word.empty())
+        return exe.empty() ? comm : exe;
+    // The kernel's name is the executed file's: keep it where it is the longer
+    // form of the title's word ("sshd-session" for "sshd: alice").
+    if (comm.size() > word.size() && startsWith(comm, word) && comm.size() < 15)
+        return comm;
+    return word;
+}
+
 }  // namespace
 
 std::string processDisplayName(const std::string& comm, const Strings& argvIn, const NameContext& ctx)
@@ -512,6 +550,17 @@ std::string processDisplayName(const std::string& comm, const Strings& argvIn, c
     if (argv.size() == 1 && argv[0][0] == '/' && argv[0].find(' ') != std::string::npos && !comm.empty() &&
         startsWith(unixBase(argv[0].substr(0, argv[0].find(' '))), comm))
         argv = splitSpaces(argv[0]);
+    // Other programs that do the same: the path ends where the first option starts
+    // ("/usr/bin/foo --config=/etc/x", "/opt/My App/app -v").
+    if (argv.size() == 1 && (argv[0][0] == '/' || argv[0][0] == '.')) {
+        const size_t opt = argv[0].find(" -");
+        if (opt != std::string::npos) {
+            Strings split{argv[0].substr(0, opt)};
+            for (const std::string& a : splitSpaces(argv[0].substr(opt + 1)))
+                split.push_back(a);
+            argv = split;
+        }
+    }
 
     std::string argv0 = argv[0];
     if (argv0[0] == '-')  // login shells: "-bash"
@@ -519,9 +568,11 @@ std::string processDisplayName(const std::string& comm, const Strings& argvIn, c
     if (argv0.empty())
         return comm;
 
-    // A title the program set for itself ("sshd: alice [priv]", "postgres: checkpointer").
+    // A title the program set for itself ("sshd: alice [priv]", "postgres: checkpointer",
+    // "nginx: worker process"): the binary if /proc/<pid>/exe says, else the
+    // title's first word.
     if (argv0.find(' ') != std::string::npos && argv0[0] != '/' && argv0[0] != '.' && !isWindowsPath(argv0))
-        return comm;
+        return titleName(argv0, comm, ctx);
 
     if (isWindowsPath(argv0)) {
         const std::string label = fileLabel(argv0, true, ctx);
@@ -536,14 +587,10 @@ std::string processDisplayName(const std::string& comm, const Strings& argvIn, c
         name = interpretedName(kind, argv, ctx);
     const std::string role = kind == Kind::None || kind == Kind::Electron ? roleOf(argv) : std::string();
     if (name.empty()) {
-        if (!role.empty())
-            name = base;  // every helper of a browser under the browser's name
-        else if (comm.size() >= 15 && startsWith(base, comm))
-            name = base;  // the kernel cuts comm to 15 characters
-        else if (!startsWith(base, comm) && !startsWith(comm, base) && exeName(ctx) == base)
-            name = base;  // the program renamed its main thread ("GameThread"); argv[0] is the executable
+        if (kind != Kind::None || !role.empty())
+            name = base;  // the interpreter itself; every browser helper under the browser's name
         else
-            name = comm;
+            name = binaryName(base, comm, ctx);
     }
     if (!role.empty())
         name += " (" + role + ")";

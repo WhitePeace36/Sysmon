@@ -1,9 +1,9 @@
 // The name the Details tab shows for a process.
 //
-// The kernel's name (comm) is cut to 15 characters and is the interpreter for
-// scripts ("python3", "java", "node", "bash"), the Windows thread name for
-// Wine/Proton games ("GameThread") and one of Chromium's or Firefox's many
-// identical helpers. The command line usually says more: the script, jar,
+// The kernel's name (comm) is really the main thread's name: cut to 15
+// characters, whatever the program renamed that thread to ("GameThread",
+// "tokio-runtime-w"), the interpreter for scripts ("python3", "java", "node",
+// "bash") and one of Chromium's or Firefox's many identical helpers. The command line usually says more: the script, jar,
 // main class or module, the .exe, the Electron app, the helper's role.
 #pragma once
 
@@ -24,8 +24,9 @@ struct NameContext {
 };
 
 // comm: the name in /proc/<pid>/stat. argv: /proc/<pid>/cmdline split at the
-// NULs (empty for kernel threads and zombies). Falls back to comm whenever
-// the command line gives nothing better.
+// NULs (empty for kernel threads and zombies, which keep comm). Otherwise the
+// name is the binary's (from ctx.exe, else argv[0]), never comm when the
+// program renamed its main thread; for interpreters, what they run.
 //
 //   python3 -m http.server       -> http.server
 //   python3 /opt/tool/main.py    -> main.py (tool)
@@ -35,6 +36,7 @@ struct NameContext {
 //   electron /usr/lib/code/out/cli.js -> cli.js (code)
 //   Z:\games\Foo\Foo-Win64-Shipping.exe -> Foo-Win64-Shipping.exe
 //   chrome --type=renderer ...   -> chrome (renderer)
+//   /opt/foo/foo-game, comm "GameThread" -> foo-game
 std::string processDisplayName(const std::string& comm, const std::vector<std::string>& argv,
                                const NameContext& ctx = {});
 
